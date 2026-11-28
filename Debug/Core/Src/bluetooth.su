@@ -1,0 +1,4 @@
+../Core/Src/bluetooth.c:16:6:Bluetooth_Init	8	static
+../Core/Src/bluetooth.c:21:9:Bluetooth_GetCommand	16	static
+../Core/Src/bluetooth.c:34:6:HAL_UART_RxCpltCallback	16	static
+../Core/Src/bluetooth.c:44:6:HAL_UART_ErrorCallback	16	static

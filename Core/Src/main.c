@@ -27,6 +27,10 @@
 #include "ssd1306.h"
 #include "ssd1306_fonts.h"
 #include "max7219.h"
+#include "servo.h"
+#include "ObstacleDetection.h"
+#include "display.h"
+#include "bluetooth.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -60,59 +64,27 @@ TIM_HandleTypeDef htim4;
 UART_HandleTypeDef huart1;
 
 /* USER CODE BEGIN PV */
-volatile uint8_t mode = 0; // 0 = Auto, 1 = Guitar
+volatile uint8_t mode = 0; // 0 = Auto, 1 = Bluetooth
 uint8_t oldMode = 0;
 uint32_t lastPress = 0;
 uint32_t lastBlink = 0;
-
-// Jump Servo PB8
-uint16_t jumpRest = 1500;
-uint16_t jumpPress = 1800;
-uint8_t jumpPressed = 0;
-uint32_t jumpTime = 0;
-
-// Duck Servo PB9
-uint16_t duckRest = 1500;
-uint16_t duckPress = 1800;
-uint8_t duckPressed = 0;
-uint32_t duckTime = 0;
+uint32_t lastStart = 0;
 
 // Screen
 uint16_t jumps = 0;
 uint16_t ducks = 0;
 uint8_t updateScreen = 1;
-char text[20];
 
-// Guitar UART
-uint8_t rxByte = 0;
-volatile uint8_t command = 0; // 'H' or 'L'
-volatile uint8_t command_flag = 0; // 1 - new command arrived
-
+// Bluetooth
+uint8_t bluetoothCommand = 0; // 'H'/'L'/'0'
 // LDR 1 and LDR 2
 uint16_t adcValues[2];
-
-// Obstacle detection
-uint16_t threshold = 1950;
-uint8_t obstacleDetected = 0;
-uint16_t background = 0;
+uint8_t action = 0;
 
 // Game
 volatile uint8_t startPressed = 0;
 uint8_t gameRunning = 0;
 uint32_t gameStartTime = 0;
-
-// Ducking (LDR C)
-uint16_t backgroundC = 0;
-uint16_t thresholdC = 0;
-uint8_t birdDetected = 0; // 1 while a bird is over LDR C
-uint16_t duckHold = 300; // how long to hold the down key (ms)
-
-// Game over detection
-uint32_t lastDarkTime = 0; // last time any LDR saw something dark
-uint16_t gameOverTime = 5000; // both LDRs bright this long = game over (ms)
-
-uint8_t arrowUp[8] = {0x08, 0x0C, 0x0E, 0xFF, 0xFF, 0x0E, 0x0C, 0x08};
-uint8_t arrowDown[8] = {0x10, 0x30, 0x70, 0xFF, 0xFF, 0x70, 0x30, 0x10};
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -174,12 +146,8 @@ int main(void)
   MX_SPI1_Init();
   /* USER CODE BEGIN 2 */
 
-  HAL_UART_Receive_IT(&huart1, &rxByte, 1);
-  HAL_TIM_PWM_Start(&htim4, TIM_CHANNEL_3); // jump servo
-  HAL_TIM_PWM_Start(&htim4, TIM_CHANNEL_4); // duck servo
-  TIM4->CCR3 = jumpRest;
-  TIM4->CCR4 = duckRest;
-
+  Bluetooth_Init();
+  Servo_Init();
   ssd1306_Init();
   MAX7219_Init();
 
@@ -200,7 +168,7 @@ int main(void)
 	  HAL_IWDG_Refresh(&hiwdg);
 
 
-	  if (HAL_GetTick() - lastBlink >= (mode ? 100 : 500)) // Auto mode : slow, Guitar mode : fast
+	  if (HAL_GetTick() - lastBlink >= (mode ? 100 : 500)) // Auto mode : slow, Bluetooth mode : fast
 	  {
 		  lastBlink = HAL_GetTick();
 		  HAL_GPIO_TogglePin(LED_GPIO_Port, LED_Pin);
@@ -228,25 +196,14 @@ int main(void)
 			  if (gameRunning == 0)
 			  {
 				  // Starting a new round
-				  TIM4->CCR3 = jumpPress;
-				  jumpPressed = 1;
-				  jumpTime = HAL_GetTick();
-				  MAX7219_Show(arrowUp);
+				  Servo_Jump();
 
 				  gameRunning = 1;
 				  gameStartTime = HAL_GetTick();
 				  jumps = 0;
 				  ducks = 0;
 
-				  background = adcValues[0];
-				  threshold = background - 250;
-				  obstacleDetected = 0;
-
-				  backgroundC = adcValues[1];
-				  thresholdC = backgroundC - 250;
-				  birdDetected = 0;
-
-				  lastDarkTime = HAL_GetTick(); // start counting from now
+				  Detect_Calibrate();
 			  }
 			  else
 			  {
@@ -259,139 +216,54 @@ int main(void)
 	  // Auto mode: jump when LDR detects an obstacle
 	  if (mode == 0 && gameRunning == 1)
 	  {
-		  // something dark on any LDR = the game is still running
-		  if (adcValues[0] < threshold || adcValues[1] < thresholdC)
-		  {
-			  lastDarkTime = HAL_GetTick();
-		  }
+		  action = Detect_Update();
 
-		  // both LDRs bright for too long = game over
-		  if (HAL_GetTick() - lastDarkTime > gameOverTime)
+		  if (action == DETECT_CACTUS)
 		  {
-			  gameRunning = 0; // back to PRESS START
-			  updateScreen = 1;
-		  }
-
-		  // obstacle arrives
-		  if (adcValues[0] < threshold && obstacleDetected == 0)
-		  {
-			  obstacleDetected = 1;
-			  TIM4->CCR3 = jumpPress;
-			  jumpPressed = 1;
-			  jumpTime = HAL_GetTick();
-			  MAX7219_Show(arrowUp);
+			  Servo_Jump();
 			  jumps++;
 			  updateScreen = 1;
 		  }
 
-		  // obstacle has passed
-		  if (adcValues[0] > threshold + 100)
+		  if (action == DETECT_BIRD)
 		  {
-			  obstacleDetected = 0;
+			  Servo_Duck(800);
+			  ducks++;
+			  updateScreen = 1;
 		  }
 
-		  // bird at head height: LDR C dark, but LDR A still bright
-		  if (adcValues[1] < thresholdC && birdDetected == 0)
+		  if (action == DETECT_IDLE)
 		  {
-			  birdDetected = 1;
-
-			  if (adcValues[0] > threshold) // LDR A bright = not a cactus
-			  {
-				  TIM4->CCR4 = duckPress;
-				  duckPressed = 1;
-				  duckTime = HAL_GetTick();
-				  MAX7219_Show(arrowDown);
-				  duckHold = 800; // stay down until the bird has passed
-				  ducks++;
-				  updateScreen = 1;
-			  }
-		  }
-
-		  // bird has passed LDR C
-		  if (adcValues[1] > thresholdC + 100)
-		  {
-			  birdDetected = 0;
+			  gameRunning = 0;
+			  updateScreen = 1;
 		  }
 	  }
 
-	  // Guitar Mode
+	  // Bluetooth Mode
+	  bluetoothCommand = Bluetooth_GetCommand();
 
-	  if (command_flag == 1)
+	  if (mode == 1)
 	  {
-		  if (mode == 1)
+		  if (bluetoothCommand == 'H')
 		  {
-			  if (command == 'H')
-			  {
-				  TIM4->CCR3 = jumpPress;
-				  jumpPressed = 1;
-				  jumpTime = HAL_GetTick();
-				  MAX7219_Show(arrowUp);
-				  jumps++;
-				  updateScreen = 1;
-			  }
-			  if (command == 'L')
-			  {
-				  TIM4->CCR4 = duckPress;
-				  duckPressed = 1;
-				  duckTime = HAL_GetTick();
-				  MAX7219_Show(arrowDown);
-				  duckHold = 300;
-				  ducks++;
-				  updateScreen = 1;
-			  }
+			  Servo_Jump();
+			  jumps++;
+			  updateScreen = 1;
 		  }
-		  command_flag = 0;
+		  if (bluetoothCommand == 'H')
+		  {
+		  	  Servo_Duck(300);
+		  	  ducks++;
+		  	  updateScreen = 1;
+		  }
 	  }
 
-	  // Release jump after 200 ms
-	  if (jumpPressed == 1 && HAL_GetTick() - jumpTime > 200)
-	  {
-		  TIM4->CCR3 = jumpRest;
-		  jumpPressed = 0;
-		  MAX7219_Clear();
-	  }
-
-	  // Release duck after duckHold ms
-	  if (duckPressed == 1 && HAL_GetTick() - duckTime > duckHold)
-	  {
-		  TIM4->CCR4 = duckRest;
-		  duckPressed = 0;
-		  MAX7219_Clear();
-	  }
+	  Servo_Update();
 
 	  // Redraw the screen
 	  if (updateScreen == 1)
 	  {
-		  ssd1306_Fill(Black);
-
-		  if (mode == 0)
-		  {
-			  if (gameRunning == 1)
-			  	{
-				  sprintf(text, "AUTO MODE");
-			  	}
-			  else
-			  {
-				  sprintf(text, "PRESS START");
-			  }
-		  }
-		  else
-		  {
-			  sprintf(text, "GUITAR MODE");
-		  }
-		  ssd1306_SetCursor(0,0);
-		  ssd1306_WriteString(text, Font_11x18, White);
-
-
-		  sprintf(text, "Jumps: %d", jumps);
-		  ssd1306_SetCursor(0, 22);
-		  ssd1306_WriteString(text, Font_11x18, White);
-
-		  sprintf(text, "Ducks: %d", ducks);
-		  ssd1306_SetCursor(0, 44);
-		  ssd1306_WriteString(text, Font_11x18, White);
-
-		  ssd1306_UpdateScreen();
+		  Display_Update(mode, gameRunning, jumps, ducks);
 		  updateScreen = 0;
 	  }
 
@@ -834,28 +706,10 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 		mode = !mode;
 	}
 
-	if (GPIO_Pin == START_Pin && HAL_GetTick() - lastPress > 300)
+	if (GPIO_Pin == START_Pin && HAL_GetTick() - lastStart > 300)
 	{
-		lastPress = HAL_GetTick();
+		lastStart = HAL_GetTick();
 		startPressed = 1;
-	}
-}
-
-void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
-{
-	if (huart->Instance == USART1)
-	{
-		command = rxByte;
-		command_flag = 1;
-		HAL_UART_Receive_IT(&huart1, &rxByte, 1);
-	}
-}
-
-void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
-{
-	if (huart->Instance == USART1)
-	{
-		HAL_UART_Receive_IT(&huart1, &rxByte, 1);
 	}
 }
 /* USER CODE END 4 */
