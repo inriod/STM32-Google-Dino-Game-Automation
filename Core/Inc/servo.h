@@ -14,5 +14,6 @@ void Servo_Init(void);
 void Servo_Jump(void);
 void Servo_Duck(uint16_t holdTime);
 void Servo_Update(void);
+uint8_t Servo_IsPressed(void);
 
 #endif /* INC_SERVO_H_ */

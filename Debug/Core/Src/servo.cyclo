@@ -2,3 +2,4 @@
 ../Core/Src/servo.c:37:6:Servo_Jump	1
 ../Core/Src/servo.c:45:6:Servo_Duck	1
 ../Core/Src/servo.c:54:6:Servo_Update	5
+../Core/Src/servo.c:73:9:Servo_IsPressed	3

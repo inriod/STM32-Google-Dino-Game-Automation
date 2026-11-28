@@ -46,3 +46,52 @@ void MAX7219_Show(uint8_t picture[8])
 		MAX7219_Write(row + 1, picture[row]);
 	}
 }
+
+// Bar heights: 0 = no LEDs ... 8 = all 8 LEDs
+static uint8_t barPattern[9] = {0x00, 0x80, 0xC0, 0xE0, 0xF0, 0xF8, 0xFC, 0xFE, 0xFF};
+
+// Two bars: left = LDR 1, right = LDR 2 (level 0..8)
+void MAX7219_Meter(uint8_t level1, uint8_t level2)
+{
+	uint8_t row;
+
+	if (level1 > 8)
+	{
+		level1 = 8;
+	}
+	if (level2 > 8)
+	{
+		level2 = 8;
+	}
+
+	for (row = 0; row < 8; row++)
+	{
+		if (row <= 2)
+		{
+			MAX7219_Write(row + 1, barPattern[level1]);  // 3 columns for LDR 1
+		}
+		else if (row >= 5)
+		{
+			MAX7219_Write(row + 1, barPattern[level2]);  // 3 columns for LDR 2
+		}
+		else
+		{
+			MAX7219_Write(row + 1, 0x00);                // gap in the middle
+		}
+	}
+}
+
+// Ripple: squares growing out from the center, then a short pause
+static uint8_t rippleFrames[5][8] = {
+	{0x00, 0x00, 0x00, 0x18, 0x18, 0x00, 0x00, 0x00},  // small dot
+	{0x00, 0x00, 0x3C, 0x24, 0x24, 0x3C, 0x00, 0x00},  // 4x4 square
+	{0x00, 0x7E, 0x42, 0x42, 0x42, 0x42, 0x7E, 0x00},  // 6x6 square
+	{0xFF, 0x81, 0x81, 0x81, 0x81, 0x81, 0x81, 0xFF},  // 8x8 square (edge)
+	{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}   // empty (pause)
+};
+
+// Show one ripple frame (step can be any number, it repeats every 5)
+void MAX7219_Ripple(uint8_t step)
+{
+	MAX7219_Show(rippleFrames[step % 5]);
+}

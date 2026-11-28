@@ -69,6 +69,8 @@ uint8_t oldMode = 0;
 uint32_t lastPress = 0;
 uint32_t lastBlink = 0;
 uint32_t lastStart = 0;
+uint32_t lastMatrix = 0;
+uint8_t rippleStep = 0;
 
 // Screen
 uint16_t jumps = 0;
@@ -77,6 +79,7 @@ uint8_t updateScreen = 1;
 
 // Bluetooth
 uint8_t bluetoothCommand = 0; // 'H'/'L'/'0'
+
 // LDR 1 and LDR 2
 uint16_t adcValues[2];
 uint8_t action = 0;
@@ -184,6 +187,7 @@ int main(void)
 		  gameRunning = 0;
 		  updateScreen = 1;
 		  oldMode = mode;
+		  MAX7219_Clear();
 	  }
 
 	  // Start button
@@ -250,7 +254,7 @@ int main(void)
 			  jumps++;
 			  updateScreen = 1;
 		  }
-		  if (bluetoothCommand == 'H')
+		  if (bluetoothCommand == 'L')
 		  {
 		  	  Servo_Duck(300);
 		  	  ducks++;
@@ -259,6 +263,27 @@ int main(void)
 	  }
 
 	  Servo_Update();
+
+	  // LED matrix live LDR meter while IDLE
+	  if (mode == 0 && gameRunning == 0 && Servo_IsPressed() == 0)
+	  {
+		if (HAL_GetTick() - lastMatrix >= 50)
+		{
+			lastMatrix = HAL_GetTick();
+			MAX7219_Meter(adcValues[1] / 455, adcValues[0] / 455);
+		}
+	  }
+
+	  // LED matrix: ripple while waiting for Bluetooth commands
+	  if (mode == 1 && Servo_IsPressed() == 0)
+	  {
+		  if (HAL_GetTick() - lastMatrix >= 120)
+		  {
+			  lastMatrix = HAL_GetTick();
+			  MAX7219_Ripple(rippleStep);
+			  rippleStep++;
+		  }
+	  }
 
 	  // Redraw the screen
 	  if (updateScreen == 1)

@@ -69,3 +69,12 @@ void Servo_Update(void)
 		MAX7219_Clear();
 	}
 }
+
+uint8_t Servo_IsPressed(void)
+{
+	if (jumpPressed == 1 || duckPressed == 1)
+	{
+		return 1;
+	}
+	return 0;
+}
