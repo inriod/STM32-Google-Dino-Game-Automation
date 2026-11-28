@@ -1,5 +1,0 @@
-../Core/Src/servo.c:29:6:Servo_Init	8	static
-../Core/Src/servo.c:37:6:Servo_Jump	8	static
-../Core/Src/servo.c:45:6:Servo_Duck	16	static
-../Core/Src/servo.c:54:6:Servo_Update	8	static
-../Core/Src/servo.c:73:9:Servo_IsPressed	4	static
