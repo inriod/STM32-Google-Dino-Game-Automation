@@ -15,7 +15,7 @@ To develop an autonomous system using the STM32F411CEU6 that detects obstacles i
 - **470 µF Capacitor:** Stabilizes the servo power supply during current surges.
 - **SSD1306 OLED Display (0.96"):** Displays operating mode and game statistics.
 - **HC-05 Bluetooth Modules (2):** Wireless UART link between the STM32 and the guitar board.
-- **MAX7219 8x8 LED Matrix:** Indicates the current action (jump or duck).
+- **MAX7219 8x8 LED Matrix:** Shows jump/duck arrows, a live LDR meter and a ripple animation.
 - **Push Button:** Starts and stops a round.
 
 ## Features
@@ -25,9 +25,23 @@ To develop an autonomous system using the STM32F411CEU6 that detects obstacles i
 - Continuous sensor acquisition with ADC and DMA.
 - Automatic sensor calibration at the start of every round.
 - Game over detection.
-- Wireless UART communication with an external guitar-detection board over Bluetooth.
+- Wireless UART communication with an external board over Bluetooth.
 - Watchdog reset in case of a software freeze.
-- Action indicator on the LED matrix (up arrow for jump, down arrow for duck).
+- Action indicator on the LED matrix (arrows for jump and duck, live LDR meter while waiting, ripple animation in Bluetooth mode).
+
+## Software Structure
+
+| File | Purpose |
+|---|---|
+| `main.c` | Peripheral setup and main loop: mode, START button, game state |
+| `servo.c/.h` | Pressing and releasing the jump and duck keys, arrows on the matrix |
+| `ObstacleDetection.c/.h` | Calibration and reading of the LDRs (cactus, bird, idle) |
+| `bluetooth.c/.h` | Receiving 'H' / 'L' commands from the HC-05 over USART1 |
+| `display.c/.h` | Drawing the OLED screens |
+| `max7219.c/.h` | LED matrix driver: arrows, LDR meter, ripple |
+| `ssd1306.c/.h` | OLED library (stm32-ssd1306) |
+
+Interrupt callbacks only set flags; all logic runs in the main loop.
 
 ## Communication and Peripherals
 
@@ -74,14 +88,10 @@ Full quality version: [wiring_diagram.pdf](docs/wiring_diagram.pdf)
 | 9 | Bird detection and ducking | - | Done |
 | 10 | Game over detection | - | Done |
 | 11 | LED matrix action indicator | SPI1 | Done |
+| 12 | Code split into modules | - | Done |
+| 13 | New OLED screens and LED matrix animations | I2C1, SPI1 | Done |
 
-**Remaining:**
-
-- [ ] Test with the partner's guitar board
-- [ ] Final tuning of servo and LDR positions
-- [ ] Add demo video
-
-## Sequence Diagram
+## Sequence Diagrams
 
 ### Auto mode
 ```mermaid
@@ -98,7 +108,7 @@ sequenceDiagram
     User->>MCU: Press START (PB12, EXTI)
     MCU->>Servo: Press space (start game)
     MCU->>MCU: threshold = background - 250
-    MCU->>OLED: "AUTO MODE"
+    MCU->>OLED: "AUTO" header, counters
 
     loop every 0.1 ms
         ADC->>LDR: Sample PA1 and PB0
@@ -123,10 +133,10 @@ sequenceDiagram
     MCU->>Matrix: Clear
 
     Note over Screen,MCU: No dark object for 5 s
-    MCU->>OLED: "PRESS START" (game over)
+    MCU->>OLED: Idle screen (game over)
 ```
 
-### Guitar mode
+### Bluetooth mode
 ```mermaid
 sequenceDiagram
     actor User
@@ -138,7 +148,7 @@ sequenceDiagram
     participant OLED as OLED (I2C)
 
     User->>MCU: Press KEY (PA0, EXTI)
-    MCU->>OLED: "GUITAR MODE", counters reset
+    MCU->>OLED: "BLUETOOTH", counters reset
 
     Guitar->>BT: High note = 'H'
     BT->>MCU: USART1 RX interrupt (9600 baud)
@@ -169,13 +179,13 @@ r = Runner.getInstance(); r.config.acceleration = 0; r.config.speed = 9; r.curre
 ## System Description
 
 <details>
-    <summary><b>1. Status LED and mode button</b></summary>
+<summary><b>1. Status LED and mode button</b></summary>
 
-The onboard LED (PC13) blinks slowly in Auto mode and fast in Guitar mode. The KEY button (PA0) toggles the mode through an external interrupt. Presses closer than 200 ms are ignored as button bounce.
+The onboard LED (PC13) blinks slowly in Auto mode and fast in Bluetooth mode. The KEY button (PA0) toggles the mode through an external interrupt. Presses closer than 200 ms are ignored as button bounce.
 </details>
 
 <details>
-    <summary><b>2. Servos</b></summary>
+<summary><b>2. Servos</b></summary>
 
 TIM4 generates PWM for two servos: PB8 (jump) and PB9 (duck). Prescaler 99 and period 19999 give 50 Hz, so the CCR value equals the pulse width in µs.
 $$f_{PWM} = \frac{100\ MHz}{(99+1)(19999+1)} = 50\ Hz$$
@@ -185,58 +195,65 @@ Each servo moves to the press position and returns after a set time (200 ms for 
 </details>
 
 <details>
-    <summary><b>3. OLED display</b></summary>
+<summary><b>3. OLED display</b></summary>
 
-A 0.96" SSD1306 display on I2C1 (PB6, PB7) shows the mode (or PRESS START) and the number of jumps and ducks. The screen is redrawn only when a value changes, since a full update takes several milliseconds. Counters reset on mode change and at the start of each round. The stm32-ssd1306 library is used.
+A 0.96" SSD1306 display on I2C1 (PB6, PB7) shows the system state. When waiting for START, an idle screen shows the project name "DINO PILOT" and short instructions. During a round, a white header bar shows the mode (AUTO or BLUETOOTH), and two large counters show the number of jumps and ducks. The screen is redrawn only when a value changes, since a full update takes about 25 ms. The stm32-ssd1306 library is used with three fonts (7x10, 11x18, 16x26).
 </details>
 
 <details>
-    <summary><b>4. Bluetooth link</b></summary>
+<summary><b>4. Bluetooth link</b></summary>
 
-USART1 (PA9, PA10) is connected to an HC-05 module at 9600 baud. The guitar board sends one character: 'H' (high note) for jump and 'L' (low note) for duck. Commands are accepted only in Guitar mode. Reception is interrupt-based and restarts automatically after a line error. The link was tested with a second HC-05 on an Arduino Mega. The modules are configured as master and slave with AT commands and connect automatically.
+USART1 (PA9, PA10) is connected to an HC-05 module at 9600 baud. The guitar board sends one character: 'H' (high note) for jump and 'L' (low note) for duck. Commands are accepted only in Bluetooth mode. Reception is interrupt-based and restarts automatically after a line error. The link was tested with a second HC-05 on an Arduino Mega. The modules are configured as master and slave with AT commands and connect automatically.
 </details>
 
 <details>
-    <summary><b>5. Watchdog</b></summary>
+<summary><b>5. Watchdog</b></summary>
 
 The IWDG has a timeout of about 1 second and is refreshed in every main loop cycle. If the program freezes, the board resets. The watchdog is paused during debugging.
 </details>
 
 <details>
-    <summary><b>6. Photoresistor reading</b></summary>
+<summary><b>6. Photoresistor reading</b></summary>
 
 Two photoresistors with 10 kΩ resistors form voltage dividers on PA1 (LDR 1, ground level) and PB0 (LDR 2, head level). TIM2 triggers the ADC 10,000 times per second, and DMA stores the results in an array without CPU involvement.
 </details>
 
 <details>
-    <summary><b>7. Cactus detection</b></summary>
+<summary><b>7. Cactus detection</b></summary>
 
 LDR 1 is placed in front of the dino. An approaching cactus darkens the screen area, the reading drops below the threshold, and the jump servo presses space. The reading must rise clearly above the threshold (hysteresis of 100) before the next jump, so each cactus causes only one jump.
 </details>
 
 <details>
-    <summary><b>8. START button and calibration</b></summary>
+<summary><b>8. START button and calibration</b></summary>
 
 The START button (PB12) presses space to start the game, measures the brightness of the empty screen, and sets each threshold 250 below it. This keeps detection reliable under different room light and monitor brightness. A second press stops the round. A single fixed threshold for both sensors was also tested, but it missed fast obstacles, so automatic calibration is used.
 
 </details>
 
 <details>
-    <summary><b>9. Bird detection</b></summary>
+<summary><b>9. Bird detection</b></summary>
 
 LDR 2 is placed slightly above the dino's head. If LDR 2 detects an object while LDR 1 does not, the object is a bird, and the duck servo holds the down arrow until it passes. If both sensors are dark, the object is a tall cactus and the dino jumps.
 </details>
 
 <details>
-    <summary><b>10. Game over detection</b></summary>
+<summary><b>10. Game over detection</b></summary>
 
-If neither sensor detects an object for 5 seconds, the game is considered over (the picture stops moving after a crash), and the screen returns to PRESS START.
+If neither sensor detects an object for 5 seconds, the game is considered over (the picture stops moving after a crash), and the screen returns to the idle screen.
 </details>
 
 <details>
-    <summary><b>11. LED matrix</b></summary>
+<summary><b>11. LED matrix</b></summary>
 
-A MAX7219 8x8 LED matrix is connected to SPI1 (PA5 clock, PA7 data, PB1 chip select). Only transmission is needed. The driver is in separate files `max7219.c` and `max7219.h`. The matrix shows an up arrow while jumping and a down arrow while ducking, and is cleared when the servo returns. It is powered from the 5V output of the power module. A microSD card logger was planned for SPI originally, but it was not reliable on the breadboard, so it was replaced with the LED matrix.
+A MAX7219 8x8 LED matrix is connected to SPI1 (PA5 clock, PA7 data, PB1 chip select). Only transmission is needed. The driver is in `max7219.c` and `max7219.h`. The matrix shows a different picture in each state:
+
+- **Auto mode, waiting for START:** a live LDR meter. Two bars show the current light level of LDR 1 and LDR 2, which helps to place the sensors on the screen.
+- **During a jump or duck:** an up or down arrow, cleared when the servo returns.
+- **Bluetooth mode, waiting for commands:** a ripple animation (squares growing from the center).
+
+One matrix update takes well under 1 ms over SPI, so the animations do not slow down obstacle detection. The matrix is powered from the 5V output of the power module. A microSD card logger was planned for SPI originally, but it was not reliable on the breadboard, so it was replaced with the LED matrix.
+
 </details>
 
 ## Power
