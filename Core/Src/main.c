@@ -22,10 +22,7 @@
 #include "main.h"
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include <stdio.h>
-#include <string.h>
 #include "ssd1306.h"
-#include "ssd1306_fonts.h"
 #include "max7219.h"
 #include "servo.h"
 #include "ObstacleDetection.h"
@@ -64,30 +61,30 @@ TIM_HandleTypeDef htim4;
 UART_HandleTypeDef huart1;
 
 /* USER CODE BEGIN PV */
+
+// Mode and Buttons
 volatile uint8_t mode = 0; // 0 = Auto, 1 = Bluetooth
+volatile uint8_t startPressed = 0;
 uint8_t oldMode = 0;
-uint32_t lastPress = 0;
+uint32_t lastKeyPress = 0; // debounce
+uint32_t lastStartPress = 0; // debounce
+
+// Game
+uint8_t gameRunning = 0; // 1 while running
+uint16_t jumps = 0;
+uint16_t ducks = 0;
+
+// Sensors LDR1 LDR2 and commands
+uint16_t adcValues[2];
+uint8_t action = 0;
+uint8_t bluetoothCommand = 0; // 'H' or 'L' or 0 (no command)
+
+// Screen, LED and matrix
+uint8_t updateScreen = 1;
 uint32_t lastBlink = 0;
-uint32_t lastStart = 0;
 uint32_t lastMatrix = 0;
 uint8_t rippleStep = 0;
 
-// Screen
-uint16_t jumps = 0;
-uint16_t ducks = 0;
-uint8_t updateScreen = 1;
-
-// Bluetooth
-uint8_t bluetoothCommand = 0; // 'H'/'L'/'0'
-
-// LDR 1 and LDR 2
-uint16_t adcValues[2];
-uint8_t action = 0;
-
-// Game
-volatile uint8_t startPressed = 0;
-uint8_t gameRunning = 0;
-uint32_t gameStartTime = 0;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -149,6 +146,7 @@ int main(void)
   MX_SPI1_Init();
   /* USER CODE BEGIN 2 */
 
+  // Starting the modules
   Bluetooth_Init();
   Servo_Init();
   ssd1306_Init();
@@ -156,8 +154,9 @@ int main(void)
 
   __HAL_DBGMCU_FREEZE_IWDG();
 
+  // TIM2 (PSC 100 - 1, ARR 100 - 1), DMA
   HAL_ADC_Start_DMA(&hadc1, (uint32_t*)adcValues, 2);
-  HAL_TIM_Base_Start(&htim2); // psc 99, arr 99
+  HAL_TIM_Base_Start(&htim2);
 
   /* USER CODE END 2 */
 
@@ -168,20 +167,18 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-	  HAL_IWDG_Refresh(&hiwdg);
+	  HAL_IWDG_Refresh(&hiwdg); // watchdog
 
-
-	  if (HAL_GetTick() - lastBlink >= (mode ? 100 : 500)) // Auto mode : slow, Bluetooth mode : fast
+	  // LED indicator slow-auto mode | fast-bluetooth mode
+	  if (HAL_GetTick() - lastBlink >= (mode ? 100 : 500))
 	  {
 		  lastBlink = HAL_GetTick();
 		  HAL_GPIO_TogglePin(LED_GPIO_Port, LED_Pin);
 	  }
 
-	  // Test if mode has been changed
-
+	  // if mode has changed reset everything
 	  if (mode != oldMode)
 	  {
-
 		  jumps = 0;
 		  ducks = 0;
 		  gameRunning = 0;
@@ -190,7 +187,7 @@ int main(void)
 		  MAX7219_Clear();
 	  }
 
-	  // Start button
+	  // START button starts or stops the round
 	  if (startPressed == 1)
 	  {
 		  startPressed = 0;
@@ -199,15 +196,11 @@ int main(void)
 		  {
 			  if (gameRunning == 0)
 			  {
-				  // Starting a new round
-				  Servo_Jump();
-
+				  Servo_Jump(); // servo presses the space and starts a round
+				  Detect_Calibrate(); // round calibrates
 				  gameRunning = 1;
-				  gameStartTime = HAL_GetTick();
 				  jumps = 0;
 				  ducks = 0;
-
-				  Detect_Calibrate();
 			  }
 			  else
 			  {
@@ -243,7 +236,7 @@ int main(void)
 		  }
 	  }
 
-	  // Bluetooth Mode
+	  // Bluetooth Mode: Reacts to commands 'H' or 'L'
 	  bluetoothCommand = Bluetooth_GetCommand();
 
 	  if (mode == 1)
@@ -262,6 +255,7 @@ int main(void)
 		  }
 	  }
 
+	  // Servos go to their null positions
 	  Servo_Update();
 
 	  // LED matrix live LDR meter while IDLE
@@ -274,7 +268,7 @@ int main(void)
 		}
 	  }
 
-	  // LED matrix: ripple while waiting for Bluetooth commands
+	  // LED matrix as ripple animation while waiting for Bluetooth commands
 	  if (mode == 1 && Servo_IsPressed() == 0)
 	  {
 		  if (HAL_GetTick() - lastMatrix >= 120)
@@ -725,15 +719,16 @@ static void MX_GPIO_Init(void)
 /* USER CODE BEGIN 4 */
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 {
-	if (GPIO_Pin == KEY_Pin && HAL_GetTick() - lastPress > 200)
+	// KEY button
+	if (GPIO_Pin == KEY_Pin && HAL_GetTick() - lastKeyPress > 200)
 	{
-		lastPress = HAL_GetTick();
+		lastKeyPress = HAL_GetTick();
 		mode = !mode;
 	}
-
-	if (GPIO_Pin == START_Pin && HAL_GetTick() - lastStart > 300)
+	// START button
+	if (GPIO_Pin == START_Pin && HAL_GetTick() - lastStartPress > 300)
 	{
-		lastStart = HAL_GetTick();
+		lastStartPress = HAL_GetTick();
 		startPressed = 1;
 	}
 }
