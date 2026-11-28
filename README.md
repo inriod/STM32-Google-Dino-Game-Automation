@@ -14,7 +14,7 @@ To develop an autonomous system using the STM32F411CEU6 that detects obstacles i
 - **Breadboard Power Module:** Powers the servos, the Bluetooth module and the LED matrix separately from the microcontroller.
 - **470 µF Capacitor:** Stabilizes the servo power supply during current surges.
 - **SSD1306 OLED Display (0.96"):** Displays operating mode and game statistics.
-- **HC-05 Bluetooth Modules (2):** Wireless UART link between the STM32 and the master board.
+- **HC-05 Bluetooth Modules (2):** Wireless UART link between the STM32 and the guitar board.
 - **MAX7219 8x8 LED Matrix:** Shows jump/duck arrows, a live LDR meter and a ripple animation.
 - **Push Button:** Starts and stops a round.
 
@@ -28,8 +28,6 @@ To develop an autonomous system using the STM32F411CEU6 that detects obstacles i
 - Wireless UART communication with an external board over Bluetooth.
 - Watchdog reset in case of a software freeze.
 - Action indicator on the LED matrix (arrows for jump and duck, live LDR meter while waiting, ripple animation in Bluetooth mode).
-
-## Software Structure
 
 ## Software Structure
 
@@ -53,7 +51,7 @@ Interrupt callbacks only set flags; all logic runs in the main loop.
 | TIM2 | - | ADC trigger, 10 kHz |
 | TIM4 PWM | PB8, PB9 | Jump and duck servos |
 | I2C1 | PB6, PB7 | OLED display |
-| USART1 | PA9, PA10 | Bluetooth link with the master board, 9600 baud |
+| USART1 | PA9, PA10 | Bluetooth link with the guitar board, 9600 baud |
 | SPI1 | PA5 (SCK), PA7 (MOSI), PB1 (CS) | MAX7219 LED matrix |
 | GPIO / EXTI | PA0, PB12, PC13 | Mode button, START button, status LED |
 | IWDG | - | Watchdog |
@@ -82,7 +80,7 @@ Full quality version: [wiring_diagram.pdf](docs/wiring_diagram.pdf)
 | 1 | Status LED and mode button | GPIO, EXTI | Done |
 | 2 | Jump and duck servos | TIM4 PWM | Done |
 | 3 | OLED screen with mode and counters | I2C1 | Done |
-| 4 | Bluetooth link with master board | USART1 | Done (tested with Arduino Mega) |
+| 4 | Bluetooth link with guitar board | USART1 | Done (tested with Arduino Mega) |
 | 5 | Watchdog | IWDG | Done |
 | 6 | Photoresistor reading | ADC, DMA, TIM2 | Done |
 | 7 | Cactus detection and jumping | - | Done |
@@ -142,7 +140,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     actor User
-    participant Master as Master board
+    participant Guitar as Guitar board
     participant BT as HC-05 pair (Bluetooth)
     participant MCU as STM32
     participant Servo as Jump / Duck servo
@@ -150,16 +148,16 @@ sequenceDiagram
     participant OLED as OLED (I2C)
 
     User->>MCU: Press KEY (PA0, EXTI)
-    MCU->>OLED: "Bluetooth", counters reset
+    MCU->>OLED: "BLUETOOTH", counters reset
 
-    Master->>BT: High note = 'H'
+    Guitar->>BT: High note = 'H'
     BT->>MCU: USART1 RX interrupt (9600 baud)
     MCU->>Servo: Jump servo presses space
     MCU->>Matrix: Show up arrow
     MCU->>OLED: Jumps + 1
     Note over MCU,Servo: after 200 ms, release and clear
 
-    Master->>BT: Low note = 'L'
+    Guitar->>BT: Low note = 'L'
     BT->>MCU: USART1 RX interrupt
     MCU->>Servo: Duck servo holds down arrow
     MCU->>Matrix: Show down arrow
@@ -205,7 +203,7 @@ A 0.96" SSD1306 display on I2C1 (PB6, PB7) shows the system state. When waiting 
 <details>
 <summary><b>4. Bluetooth link</b></summary>
 
-USART1 (PA9, PA10) is connected to an HC-05 module at 9600 baud. The master board sends one character: 'H' (high note) for jump and 'L' (low note) for duck. Commands are accepted only in Bluetooth mode. Reception is interrupt-based and restarts automatically after a line error. The link was tested with a second HC-05 on an Arduino Mega. The modules are configured as master and slave with AT commands and connect automatically.
+USART1 (PA9, PA10) is connected to an HC-05 module at 9600 baud. The guitar board sends one character: 'H' (high note) for jump and 'L' (low note) for duck. Commands are accepted only in Bluetooth mode. Reception is interrupt-based and restarts automatically after a line error. The link was tested with a second HC-05 on an Arduino Mega. The modules are configured as master and slave with AT commands and connect automatically.
 </details>
 
 <details>
