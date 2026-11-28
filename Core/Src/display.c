@@ -20,7 +20,7 @@ void Display_Update(uint8_t mode, uint8_t gameRunning, uint16_t jumps, uint16_t 
 	if (mode == 0 && gameRunning == 0)
 	{
 		ssd1306_SetCursor(20, 10);
-		ssd1306_WriteString("DINO BOT", Font_11x18, White);
+		ssd1306_WriteString("AUTO-REX", Font_11x18, White);
 		ssd1306_SetCursor(25, 36);
 		ssd1306_WriteString("Press START", Font_7x10, White);
 		ssd1306_SetCursor(29, 50);

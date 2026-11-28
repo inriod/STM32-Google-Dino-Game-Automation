@@ -1,11 +1,11 @@
 /*
- * guitar.c
+ * bluetooth.c
  *
  *  Created on: Nov 29, 2026
  *      Author: Ashot Nahapetyan
  */
 
-#include <bluetooth.h>
+#include "bluetooth.h"
 
 extern UART_HandleTypeDef huart1;
 

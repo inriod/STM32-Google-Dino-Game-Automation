@@ -25,11 +25,25 @@ static uint16_t gameOverTime = 5000;
 void Detect_Calibrate(void)
 {
 	background_A = adcValues[0];
-	threshold_A = background_A - 250;
+	if (background_A > 300)
+	{
+		threshold_A = background_A - 250;
+	}
+	else
+	{
+		threshold_A = 50;
+	}
 	cactusDetected = 0;
 
 	background_B = adcValues[1];
-	threshold_B = background_B - 250;
+	if (background_B > 300)
+	{
+		threshold_B = background_B - 250;
+	}
+	else
+	{
+		threshold_B = 50;
+	}
 	birdDetected = 0;
 
 	lastDarkTime = HAL_GetTick();

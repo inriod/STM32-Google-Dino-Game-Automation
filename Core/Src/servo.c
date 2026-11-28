@@ -61,7 +61,7 @@ void Servo_Update(void)
 		MAX7219_Clear();
 	}
 
-	// Releases jump after duckHold ms
+	// Releases duck after duckHold ms
 	if (duckPressed == 1 && HAL_GetTick() - duckTime > duckHold)
 	{
 		TIM4->CCR4 = duckRest;

@@ -1,5 +1,5 @@
 /*
- * guitar.h
+ * bluetooth.h
  *
  *  Created on: Nov 29, 2026
  *      Author: Ashot Nahapetyan
