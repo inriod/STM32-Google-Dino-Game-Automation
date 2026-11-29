@@ -44,6 +44,15 @@ To develop an autonomous system using the STM32F411CEU6 that detects obstacles i
 
 Interrupt callbacks only set flags; all logic runs in the main loop.
 
+## How to Run
+
+1. Wire the circuit as in the [wiring diagram](docs/wiring_diagram.pdf).
+2. Open the project in STM32CubeIDE, build it and flash it with the ST-Link.
+3. Open the Chrome Dino game (`chrome://dino`) and fix the speed with the console script from [Game Speed](#game-speed).
+4. Place the LDRs on the screen: LDR 1 at ground level in front of the dino, LDR 2 at head height. The live LDR meter on the LED matrix helps to find the right spot.
+5. **Auto mode:** press START. The board starts the game and plays by itself.
+6. **Bluetooth mode:** press KEY, then send `H` (jump) or `L` (duck) from the guitar board, or from the Arduino test sketch in [`arduino/bt_sender`](arduino/bt_sender/bt_sender.ino) using the Serial Monitor at 9600 baud.
+
 ## Communication and Peripherals
 
 | Peripheral | Pins | Use |
@@ -56,15 +65,6 @@ Interrupt callbacks only set flags; all logic runs in the main loop.
 | SPI1 | PA5 (SCK), PA7 (MOSI), PB1 (CS) | MAX7219 LED matrix |
 | GPIO / EXTI | PA0, PB12, PC13 | Mode button, START button, status LED |
 | IWDG | - | Watchdog |
-
-## How to Run
-
-1. Wire the circuit as in the [wiring diagram](docs/wiring_diagram.pdf).
-2. Open the project in STM32CubeIDE, build it and flash it with the ST-Link.
-3. Open the Chrome Dino game (`chrome://dino`) and fix the speed with the console script from [Game Speed](#game-speed).
-4. Place the LDRs on the screen: LDR 1 at ground level in front of the dino, LDR 2 at head height. The live LDR meter on the LED matrix helps to find the right spot.
-5. **Auto mode:** press START. The board starts the game and plays by itself.
-6. **Bluetooth mode:** press KEY, then send `H` (jump) or `L` (duck) from the guitar board, or from the Arduino test sketch in [`arduino/bt_sender`](arduino/bt_sender/bt_sender.ino) using the Serial Monitor at 9600 baud.
 
 ## Wiring Diagram
 
