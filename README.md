@@ -40,7 +40,7 @@ To develop an autonomous system using the STM32F411CEU6 that detects obstacles i
 | `display.c/.h` | Drawing the OLED screens |
 | `max7219.c/.h` | LED matrix driver: arrows, LDR meter, ripple |
 | `ssd1306.c/.h` | OLED library (stm32-ssd1306) |
-| `arduino/bt_sender/bt_sender.ino` | Arduino Mega test sketch: sends 'H' / 'L' over Bluetooth from the Serial Monitor |
+| `arduino/bluetooth/bluetooth.ino` | Arduino Mega test sketch: sends 'H' / 'L' over Bluetooth from the Serial Monitor |
 
 Interrupt callbacks only set flags; all logic runs in the main loop.
 
@@ -51,7 +51,7 @@ Interrupt callbacks only set flags; all logic runs in the main loop.
 3. Open the Chrome Dino game (`chrome://dino`) and fix the speed with the console script from [Game Speed](#game-speed).
 4. Place the LDRs on the screen: LDR 1 at ground level in front of the dino, LDR 2 at head height. The live LDR meter on the LED matrix helps to find the right spot.
 5. **Auto mode:** press START. The board starts the game and plays by itself.
-6. **Bluetooth mode:** press KEY, then send `H` (jump) or `L` (duck) from the guitar board, or from the Arduino test sketch in [`arduino/bt_sender`](arduino/bt_sender/bt_sender.ino) using the Serial Monitor at 9600 baud.
+6. **Bluetooth mode:** press KEY, then send `H` (jump) or `L` (duck) from the guitar board, or from the Arduino test sketch in [`arduino/bluetooth`](arduino/bluetooth/bluetooth.ino) using the Serial Monitor at 9600 baud.
 
 ## Communication and Peripherals
 
@@ -213,7 +213,7 @@ A 0.96" SSD1306 display on I2C1 (PB6, PB7) shows the system state. When waiting 
 <details>
 <summary><b>4. Bluetooth link</b></summary>
 
-USART1 (PA9, PA10) is connected to an HC-05 module at 9600 baud. The guitar board sends one character: 'H' (high note) for jump and 'L' (low note) for duck. Commands are accepted only in Bluetooth mode. Reception is interrupt-based and restarts automatically after a line error. The link was tested with a second HC-05 on an Arduino Mega (sketch: [`arduino/bt_sender`](arduino/bt_sender/bt_sender.ino)). The modules are configured as master and slave with AT commands and connect automatically.
+USART1 (PA9, PA10) is connected to an HC-05 module at 9600 baud. The guitar board sends one character: 'H' (high note) for jump and 'L' (low note) for duck. Commands are accepted only in Bluetooth mode. Reception is interrupt-based and restarts automatically after a line error. The link was tested with a second HC-05 on an Arduino Mega (sketch: [`arduino/bluetooth`](arduino/bluetooth/bluetooth.ino)). The modules are configured as master and slave with AT commands and connect automatically.
 </details>
 
 <details>
