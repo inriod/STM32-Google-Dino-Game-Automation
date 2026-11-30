@@ -9,8 +9,6 @@
 //
 // Usage: open the Serial Monitor (9600 baud),
 // type H (jump) or L (duck) and press Enter.
-// Sends commands to the STM32 over Bluetooth
-// Type H (jump) or L (duck) in the Serial Monitor
 
 void setup()
 {
