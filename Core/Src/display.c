@@ -62,4 +62,3 @@ void Display_Update(uint8_t mode, uint8_t gameRunning, uint16_t jumps, uint16_t 
 	ssd1306_UpdateScreen();
 }
 
-

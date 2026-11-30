@@ -20,6 +20,7 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "ssd1306.h"
@@ -28,6 +29,7 @@
 #include "ObstacleDetection.h"
 #include "display.h"
 #include "bluetooth.h"
+#include "ir_remote.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -56,6 +58,7 @@ IWDG_HandleTypeDef hiwdg;
 SPI_HandleTypeDef hspi1;
 
 TIM_HandleTypeDef htim2;
+TIM_HandleTypeDef htim3;
 TIM_HandleTypeDef htim4;
 
 UART_HandleTypeDef huart1;
@@ -78,6 +81,7 @@ uint16_t ducks = 0;
 uint16_t adcValues[2];
 uint8_t action = 0;
 uint8_t bluetoothCommand = 0; // 'H' or 'L' or 0 (no command)
+uint32_t irCode = 0;
 
 // Screen, LED and matrix
 uint8_t updateScreen = 1;
@@ -98,6 +102,7 @@ static void MX_IWDG_Init(void);
 static void MX_ADC1_Init(void);
 static void MX_TIM2_Init(void);
 static void MX_SPI1_Init(void);
+static void MX_TIM3_Init(void);
 /* USER CODE BEGIN PFP */
 
 /* USER CODE END PFP */
@@ -144,10 +149,12 @@ int main(void)
   MX_ADC1_Init();
   MX_TIM2_Init();
   MX_SPI1_Init();
+  MX_TIM3_Init();
   /* USER CODE BEGIN 2 */
 
   // Starting the modules
   Bluetooth_Init();
+  IR_Init();
   Servo_Init();
   ssd1306_Init();
   MAX7219_Init();
@@ -174,6 +181,19 @@ int main(void)
 	  {
 		  lastBlink = HAL_GetTick();
 		  HAL_GPIO_TogglePin(LED_GPIO_Port, LED_Pin);
+	  }
+
+	  // IR remote
+	  irCode = IR_GetCode();
+
+	  if (irCode == IR_KEY_START)
+	  {
+		  startPressed = 1;
+	  }
+
+	  if (irCode == IR_KEY_MODE)
+	  {
+		  mode = !mode;
 	  }
 
 	  // if mode has changed reset everything
@@ -241,13 +261,13 @@ int main(void)
 
 	  if (mode == 1)
 	  {
-		  if (bluetoothCommand == 'H')
+		  if (bluetoothCommand == 'H' || irCode == IR_KEY_UP)
 		  {
 			  Servo_Jump();
 			  jumps++;
 			  updateScreen = 1;
 		  }
-		  if (bluetoothCommand == 'L')
+		  if (bluetoothCommand == 'L' || irCode == IR_KEY_DOWN)
 		  {
 		  	  Servo_Duck(300);
 		  	  ducks++;
@@ -539,6 +559,54 @@ static void MX_TIM2_Init(void)
   /* USER CODE BEGIN TIM2_Init 2 */
 
   /* USER CODE END TIM2_Init 2 */
+
+}
+
+/**
+  * @brief TIM3 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_TIM3_Init(void)
+{
+
+  /* USER CODE BEGIN TIM3_Init 0 */
+
+  /* USER CODE END TIM3_Init 0 */
+
+  TIM_MasterConfigTypeDef sMasterConfig = {0};
+  TIM_IC_InitTypeDef sConfigIC = {0};
+
+  /* USER CODE BEGIN TIM3_Init 1 */
+
+  /* USER CODE END TIM3_Init 1 */
+  htim3.Instance = TIM3;
+  htim3.Init.Prescaler = 99;
+  htim3.Init.CounterMode = TIM_COUNTERMODE_UP;
+  htim3.Init.Period = 65535;
+  htim3.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+  htim3.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+  if (HAL_TIM_IC_Init(&htim3) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sMasterConfig.MasterOutputTrigger = TIM_TRGO_RESET;
+  sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
+  if (HAL_TIMEx_MasterConfigSynchronization(&htim3, &sMasterConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sConfigIC.ICPolarity = TIM_INPUTCHANNELPOLARITY_FALLING;
+  sConfigIC.ICSelection = TIM_ICSELECTION_DIRECTTI;
+  sConfigIC.ICPrescaler = TIM_ICPSC_DIV1;
+  sConfigIC.ICFilter = 8;
+  if (HAL_TIM_IC_ConfigChannel(&htim3, &sConfigIC, TIM_CHANNEL_1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN TIM3_Init 2 */
+
+  /* USER CODE END TIM3_Init 2 */
 
 }
 
