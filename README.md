@@ -17,6 +17,7 @@ To develop an autonomous system using the STM32F411CEU6 that detects obstacles i
 - **HC-05 Bluetooth Modules (2):** Wireless UART link between the STM32 and the guitar board.
 - **MAX7219 8x8 LED Matrix:** Shows jump/duck arrows, a live LDR meter and a ripple animation.
 - **Push Button:** Starts and stops a round.
+- **KY-022 IR Receiver and Remote:** Controls the system wirelessly: START, mode change, jump and duck.
 
 ## Features
 
@@ -28,6 +29,7 @@ To develop an autonomous system using the STM32F411CEU6 that detects obstacles i
 - Wireless UART communication with an external board over Bluetooth.
 - Watchdog reset in case of a software freeze.
 - Action indicator on the LED matrix (arrows for jump and duck, live LDR meter while waiting, ripple animation in Bluetooth mode).
+- IR remote control (NEC protocol) using timer input capture.
 
 ## Software Structure
 
@@ -39,6 +41,7 @@ To develop an autonomous system using the STM32F411CEU6 that detects obstacles i
 | `bluetooth.c/.h` | Receiving 'H' / 'L' commands from the HC-05 over USART1 |
 | `display.c/.h` | Drawing the OLED screens |
 | `max7219.c/.h` | LED matrix driver: arrows, LDR meter, ripple |
+| `ir_remote.c/.h` | Decoding the NEC signal from the KY-022 IR receiver with TIM3 input capture |
 | `ssd1306.c/.h` | OLED library (stm32-ssd1306) |
 | `arduino/bluetooth/bluetooth.ino` | Arduino Mega test sketch: sends 'H' / 'L' over Bluetooth from the Serial Monitor |
 
@@ -59,6 +62,7 @@ Interrupt callbacks only set flags; all logic runs in the main loop.
 |---|---|---|
 | ADC1 + DMA | PA1, PB0 | Photoresistor readings |
 | TIM2 | - | ADC trigger, 10 kHz |
+| TIM3 Input Capture | PA6 | IR remote receiver (KY-022) |
 | TIM4 PWM | PB8, PB9 | Jump and duck servos |
 | I2C1 | PB6, PB7 | OLED display |
 | USART1 | PA9, PA10 | Bluetooth link with the guitar board, 9600 baud |
@@ -100,6 +104,7 @@ Full quality version: [wiring_diagram.pdf](docs/wiring_diagram.pdf)
 | 11 | LED matrix action indicator | SPI1 | Done |
 | 12 | Code split into modules | - | Done |
 | 13 | New OLED screens and LED matrix animations | I2C1, SPI1 | Done |
+| 14 | IR remote control | TIM3 Input Capture | Done |
 
 ## Sequence Diagrams
 
@@ -237,7 +242,7 @@ LDR 1 is placed in front of the dino. An approaching cactus darkens the screen a
 <details>
 <summary><b>8. START button and calibration</b></summary>
 
-The START button (PB12) presses space to start the game, measures the brightness of the empty screen, and sets each threshold 250 below it. This keeps detection reliable under different room light and monitor brightness. A second press stops the round. A single fixed threshold for both sensors was also tested, but it missed fast obstacles, so automatic calibration is used.
+The START button (PB12) presses space to start the game, measures the brightness of the empty screen as the average of 32 readings taken 1 ms apart, and sets each threshold 250 below it. Averaging removes the effect of screen flicker and electrical noise, which caused false jumps on some laptops. This keeps detection reliable under different room light and monitor brightness. A second press stops the round. A single fixed threshold for both sensors was also tested, but it missed fast obstacles, so automatic calibration is used.
 
 </details>
 
@@ -263,6 +268,24 @@ A MAX7219 8x8 LED matrix is connected to SPI1 (PA5 clock, PA7 data, PB1 chip sel
 - **Bluetooth mode, waiting for commands:** a ripple animation (squares growing from the center).
 
 One matrix update takes well under 1 ms over SPI, so the animations do not slow down obstacle detection. The matrix is powered from the 5V output of the power module. A microSD card logger was planned for SPI originally, but it was not reliable on the breadboard, so it was replaced with the LED matrix.
+
+</details>
+
+<details>
+<summary><b>12. IR remote</b></summary>
+
+A KY-022 IR receiver is connected to PA6 and read with TIM3 Channel 1 in input capture mode. The timer counts in microseconds (prescaler 99) and captures every falling edge, with an input filter against noise. The driver is in `ir_remote.c` and `ir_remote.h`.
+
+The remote uses the NEC protocol. A frame starts with a pulse of about 13.5 ms, followed by 32 data bits. A gap of about 1.1 ms between falling edges is a 0, and about 2.25 ms is a 1. After 32 bits the code is compared with the stored keys:
+
+| Key | Code | Action |
+|---|---|---|
+| START | `0xBF40FF00` | Start / stop the round |
+| MODE | `0xB847FF00` | Switch Auto / Bluetooth mode |
+| UP | `0xF609FF00` | Jump (Bluetooth mode) |
+| DOWN | `0xF807FF00` | Duck (Bluetooth mode) |
+
+The remote works alongside the buttons and the Bluetooth commands, so the system can be controlled without touching the board.
 
 </details>
 
